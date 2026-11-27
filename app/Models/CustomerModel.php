@@ -18,4 +18,9 @@ class CustomerModel extends Model
     ];
 
     protected $useTimestamps = false;
+
+    public function salesCount(int $id): int
+    {
+        return $this->db->table('sales')->where('customer_id', $id)->countAllResults();
+    }
 }

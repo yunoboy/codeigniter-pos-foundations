@@ -6,69 +6,65 @@ use App\Models\UserModel;
 
 class Auth extends BaseController
 {
-    public function login(): string
+    /**
+     * GET /login
+     */
+    public function login()
     {
         if (session()->has('user_id')) {
-            return redirect()->to(site_url('customers'))->getBody();
+            return redirect()->to(site_url('dashboard'));
         }
 
-        return view('auth/login', [
-            'errors' => [],
-            'username' => '',
-        ]);
+        return view('auth/login', ['errors' => [], 'username' => '']);
     }
 
+    /**
+     * POST /login
+     */
     public function attempt()
     {
-        $username = trim((string) $this->request->getPost('username'));
-        $password = (string) $this->request->getPost('password');
-
-        $rules = [
-            'username' => 'required',
-            'password' => 'required',
+        $credentials = [
+            'username' => trim((string) $this->request->getPost('username')),
+            'password' => (string) $this->request->getPost('password'),
         ];
 
-        if (! $this->validateData(
-            [
-                'username' => $username,
-                'password' => $password,
-            ],
-            $rules
-        )) {
+        if (! $this->validateData($credentials, ['username' => 'required', 'password' => 'required'])) {
             return view('auth/login', [
-                'errors' => $this->validator->getErrors(),
-                'username' => $username,
+                'errors'   => $this->validator->getErrors(),
+                'username' => $credentials['username'],
             ]);
         }
 
-        $user = (new UserModel())
-            ->where('username', $username)
-            ->first();
+        $user = (new UserModel())->where('username', $credentials['username'])->first();
 
-        if ($user === null || ! password_verify($password, $user['password'])) {
+        if ($user === null || ! password_verify($credentials['password'], $user['password'])) {
             return view('auth/login', [
-                'errors' => [
-                    'login' => 'The username or password is incorrect.',
-                ],
-                'username' => $username,
+                'errors'   => ['login' => 'The username or password is incorrect.'],
+                'username' => $credentials['username'],
             ]);
         }
 
-        session()->regenerate();
+        // New session ID after login (prevents session fixation).
+        session()->regenerate(true);
         session()->set([
-            'user_id' => $user['id'],
-            'username' => $user['username'],
+            'user_id'   => (int) $user['id'],
+            'username'  => $user['username'],
             'full_name' => $user['full_name'],
-            'is_logged_in' => true,
         ]);
 
-        return redirect()->to(site_url('customers'));
+        $intended = session('intended_url');
+        session()->remove('intended_url');
+
+        return redirect()->to($intended ?: site_url('dashboard'));
     }
 
+    /**
+     * POST /logout
+     */
     public function logout()
     {
         session()->destroy();
 
-        return redirect()->to(site_url('login'));
+        return redirect()->to(site_url('login'))->with('success', 'You have been logged out.');
     }
 }

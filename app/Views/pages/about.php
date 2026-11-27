@@ -1,22 +1,13 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="<?= base_url('css/style.css?v=3') ?>">
-    <title>About - POS System</title>
-</head>
-<body>
-    <nav>
-<a href="<?= site_url() ?>">Home</a>
-<a href="<?= site_url('about') ?>">About</a>
-<a href="<?= site_url('customers') ?>">Customers</a>
-<a href="<?= site_url('users') ?>">Users</a>
-<a href="<?= site_url('logout') ?>">Logout</a>
-<a href="<?= site_url('login') ?>">Login</a>
-    </nav>
+<?= $this->extend('layouts/main') ?>
 
+<?= $this->section('title') ?>About<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+<section class="card">
+    <p class="eyebrow">About this application</p>
     <h1>About Our POS System</h1>
-    <p>This basic Point-of-Sale system demonstrates routing, controllers, views, and static data using CodeIgniter 4.</p>
-</body>
-</html>
+    <p>This Point-of-Sale system was built with CodeIgniter 4 for the IT0049 Midterm Project by Yuan Evangelista.</p>
+    <p>It brings together routing, the MVC structure, a MySQL database, validated forms, image uploads,
+       login with hashed passwords, and a sales workflow that keeps the stock count correct.</p>
+</section>
+<?= $this->endSection() ?>

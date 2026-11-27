@@ -4,26 +4,37 @@ use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
 
+// ---------------------------------------------------------------
 // Public pages
+// ---------------------------------------------------------------
 $routes->get('/', 'Pages::home');
 $routes->get('about', 'Pages::about');
 
-// Authentication pages
 $routes->get('login', 'Auth::login');
 $routes->post('login', 'Auth::attempt');
-$routes->get('logout', 'Auth::logout');
+$routes->post('logout', 'Auth::logout');
 
-// Protected POS pages
-$routes->group('', ['filter' => 'auth'], static function ($routes) {
-    $routes->get('customers', 'Customers::index');
-    $routes->get('customers/new', 'Customers::new');
-    $routes->post('customers', 'Customers::create');
-    $routes->get('customers/(:num)/edit', 'Customers::edit/$1');
-    $routes->post('customers/(:num)', 'Customers::update/$1');
+// ---------------------------------------------------------------
+// Management pages: only a logged-in staff member can open these.
+// The 'auth' filter (App\Filters\AuthFilter) redirects everyone else to /login.
+// ---------------------------------------------------------------
+$routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    $routes->get('dashboard', 'Dashboard::index');
 
-    $routes->get('users', 'Users::index');
-    $routes->get('users/new', 'Users::new');
-    $routes->post('users', 'Users::create');
-    $routes->get('users/(:num)/edit', 'Users::edit/$1');
-    $routes->post('users/(:num)', 'Users::update/$1');
+    // Products, customers and staff share the same CRUD route pattern.
+    foreach (['products' => 'Products', 'customers' => 'Customers', 'users' => 'Users'] as $uri => $controller) {
+        $routes->get($uri, "{$controller}::index");
+        $routes->get("{$uri}/new", "{$controller}::new");
+        $routes->post($uri, "{$controller}::create");
+        $routes->get("{$uri}/(:num)/edit", "{$controller}::edit/$1");
+        $routes->post("{$uri}/(:num)", "{$controller}::update/$1");
+        $routes->post("{$uri}/(:num)/delete", "{$controller}::delete/$1");
+    }
+
+    $routes->post('products/(:num)/restore', 'Products::restore/$1');
+
+    // Sales
+    $routes->get('sales', 'Sales::index');
+    $routes->get('sales/new', 'Sales::new');
+    $routes->post('sales', 'Sales::create');
 });

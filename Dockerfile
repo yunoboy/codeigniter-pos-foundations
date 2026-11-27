@@ -1,8 +1,9 @@
 FROM php:8.2-apache
 
 RUN apt-get update \
-    && apt-get install -y git unzip libicu-dev libonig-dev \
-    && docker-php-ext-install intl mbstring mysqli \
+    && apt-get install -y git unzip libicu-dev libonig-dev libpng-dev libjpeg62-turbo-dev \
+    && docker-php-ext-configure gd --with-jpeg \
+    && docker-php-ext-install intl mbstring mysqli gd \
     && a2enmod rewrite \
     && sed -ri 's/AllowOverride None/AllowOverride All/g' /etc/apache2/apache2.conf
 
@@ -22,7 +23,7 @@ WORKDIR /var/www/html
 COPY . .
 
 RUN composer install --no-dev --optimize-autoloader \
-    && chown -R www-data:www-data writable
+    && chown -R www-data:www-data writable public/uploads
 
 EXPOSE 10000
 

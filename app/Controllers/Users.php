@@ -2,170 +2,166 @@
 
 namespace App\Controllers;
 
+use App\Libraries\ImageUploader;
 use App\Models\UserModel;
 
+/**
+ * Staff (user) accounts. Passwords are hashed by UserModel before saving.
+ */
 class Users extends BaseController
 {
+    private const AVATAR_FOLDER = 'avatars';
+
+    private UserModel $users;
+
+    public function __construct()
+    {
+        $this->users = new UserModel();
+    }
+
     public function index(): string
     {
-        $userModel = new UserModel();
-
-        $users = $userModel
-            ->orderBy('id', 'ASC')
-            ->findAll();
-
         return view('users/index', [
-            'users' => $users,
-            'success' => session()->getFlashdata('success'),
+            'users' => $this->users->orderBy('full_name', 'ASC')->findAll(),
         ]);
     }
 
     public function new(): string
     {
-        return view('users/form', [
-            'title' => 'New User',
-            'action' => site_url('users'),
-            'submitLabel' => 'Create User',
-            'user' => [
-                'username' => '',
-                'full_name' => '',
-                'avatar' => null,
-            ],
-            'errors' => [],
-            'allowAvatar' => false,
-        ]);
+        return $this->form(['username' => '', 'full_name' => '', 'avatar' => null]);
     }
 
     public function create()
     {
-        $user = $this->userInput();
-        $rules = [
-            'username' => 'required|max_length[50]|is_unique[users.username]',
-            'full_name' => 'required|max_length[100]',
-        ];
+        $user = $this->input();
 
-        if (! $this->validateData($user, $rules)) {
-            return view('users/form', [
-                'title' => 'New User',
-                'action' => site_url('users'),
-                'submitLabel' => 'Create User',
-                'user' => array_merge($user, ['avatar' => null]),
-                'errors' => $this->validator->getErrors(),
-                'allowAvatar' => false,
-            ]);
+        if (! $this->validateUser($user, null)) {
+            return $this->form($user + ['avatar' => null], $this->validator->getErrors());
         }
 
-        $user['password'] = password_hash('password', PASSWORD_DEFAULT);
-        $user['created_at'] = date('Y-m-d H:i:s');
-        (new UserModel())->insert($user);
+        $avatar = $this->request->getFile('avatar');
+        if (ImageUploader::wasChosen($avatar)) {
+            $user['avatar'] = (new ImageUploader())->store($avatar, self::AVATAR_FOLDER, 300, 300);
+        }
 
-        return redirect()->to(site_url('users'))
-            ->with('success', 'User account created successfully. You can now edit it to add an avatar.');
+        $user['created_at'] = date('Y-m-d H:i:s');
+        $this->users->insert($user);
+
+        return redirect()->to(site_url('users'))->with('success', 'Staff account created.');
     }
 
     public function edit(int $id): string
     {
-        $user = (new UserModel())->find($id);
-
-        if ($user === null) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('User not found.');
-        }
-
-        return view('users/form', [
-            'title' => 'Edit User',
-            'action' => site_url('users/' . $id),
-            'submitLabel' => 'Update User',
-            'user' => $user,
-            'errors' => [],
-            'allowAvatar' => true,
-        ]);
+        return $this->form($this->findOrFail($this->users, $id, 'Staff member'));
     }
 
     public function update(int $id)
     {
-        $userModel = new UserModel();
-        $existing = $userModel->find($id);
+        $existing = $this->findOrFail($this->users, $id, 'Staff member');
+        $user     = $this->input();
 
-        if ($existing === null) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('User not found.');
-        }
-
-        $user = $this->userInput();
-        $rules = [
-            'username' => 'required|max_length[50]|is_unique[users.username,id,' . $id . ']',
-            'full_name' => 'required|max_length[100]',
-        ];
-
-        if (! $this->validateData($user, $rules)) {
-            return $this->userEditForm($id, $existing, $user, $this->validator->getErrors());
+        if (! $this->validateUser($user, $id)) {
+            return $this->form(array_merge($existing, $user), $this->validator->getErrors());
         }
 
         $avatar = $this->request->getFile('avatar');
-
-        if ($avatar !== null && $avatar->getError() !== UPLOAD_ERR_NO_FILE) {
-            $avatarRules = [
-                'avatar' => [
-                    'label' => 'Profile picture',
-                    'rules' => 'uploaded[avatar]|is_image[avatar]|mime_in[avatar,image/jpg,image/jpeg,image/png]|max_size[avatar,2048]',
-                    'errors' => [
-                        'uploaded' => 'Choose a JPG or PNG image to upload.',
-                        'is_image' => 'The selected file must be an image.',
-                        'mime_in' => 'The profile picture must be a JPG or PNG file.',
-                        'max_size' => 'The profile picture must not exceed 2 MB.',
-                    ],
-                ],
-            ];
-
-            if (! $this->validateData([], $avatarRules)) {
-                return $this->userEditForm($id, $existing, $user, $this->validator->getErrors());
-            }
-
-            $user['avatar'] = $this->prepareAvatar($avatar);
+        if (ImageUploader::wasChosen($avatar)) {
+            $uploader = new ImageUploader();
+            $user['avatar'] = $uploader->store($avatar, self::AVATAR_FOLDER, 300, 300);
+            $uploader->delete(self::AVATAR_FOLDER, $existing['avatar']);
         }
 
-        $userModel->update($id, $user);
+        // A blank password means "keep the current password" (UserModel removes it).
+        $this->users->update($id, $user);
 
-        return redirect()->to(site_url('users'))
-            ->with('success', 'User account updated successfully.');
+        if ($id === $this->currentUserId()) {
+            session()->set(['username' => $user['username'], 'full_name' => $user['full_name']]);
+        }
+
+        return redirect()->to(site_url('users'))->with('success', 'Staff account updated.');
     }
 
-    private function userInput(): array
+    /**
+     * POST /users/{id}/delete
+     */
+    public function delete(int $id)
+    {
+        $user = $this->findOrFail($this->users, $id, 'Staff member');
+
+        if ($id === $this->currentUserId()) {
+            return redirect()->to(site_url('users'))->with('error', 'You cannot delete the account you are logged in with.');
+        }
+
+        $sales = $this->users->salesCount($id);
+        if ($sales > 0) {
+            return redirect()->to(site_url('users'))
+                ->with('error', $user['full_name'] . ' recorded ' . $sales . ' sale(s) and cannot be deleted, so the sales history stays complete.');
+        }
+
+        $this->users->delete($id);
+        (new ImageUploader())->delete(self::AVATAR_FOLDER, $user['avatar']);
+
+        return redirect()->to(site_url('users'))->with('success', $user['full_name'] . ' was deleted.');
+    }
+
+    private function input(): array
     {
         return [
-            'username' => trim((string) $this->request->getPost('username')),
-            'full_name' => trim((string) $this->request->getPost('full_name')),
+            'username'         => trim((string) $this->request->getPost('username')),
+            'full_name'        => trim((string) $this->request->getPost('full_name')),
+            'password'         => (string) $this->request->getPost('password'),
+            'password_confirm' => (string) $this->request->getPost('password_confirm'),
         ];
     }
 
-    private function userEditForm(int $id, array $existing, array $input, array $errors): string
+    /**
+     * @param int|null $id null when creating a new account
+     */
+    private function validateUser(array &$user, ?int $id): bool
     {
-        return view('users/form', [
-            'title' => 'Edit User',
-            'action' => site_url('users/' . $id),
-            'submitLabel' => 'Update User',
-            'user' => array_merge($existing, $input),
-            'errors' => $errors,
-            'allowAvatar' => true,
-        ]);
-    }
+        $unique = $id === null ? 'is_unique[users.username]' : 'is_unique[users.username,id,' . $id . ']';
+        $passwordRequired = $id === null ? 'required' : 'permit_empty';
 
-    private function prepareAvatar(\CodeIgniter\HTTP\Files\UploadedFile $avatar): string
-    {
-        $uploadPath = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'avatars';
+        $rules = [
+            'username' => [
+                'rules'  => 'required|max_length[50]|alpha_numeric_punct|' . $unique,
+                'errors' => ['is_unique' => 'That username is already taken.'],
+            ],
+            'full_name' => ['label' => 'full name', 'rules' => 'required|max_length[100]'],
+            'password'  => $passwordRequired . '|min_length[8]|max_length[72]',
+            'password_confirm' => [
+                'label'  => 'password confirmation',
+                'rules'  => 'matches[password]',
+                'errors' => ['matches' => 'The two passwords do not match.'],
+            ],
+        ];
 
-        if (! is_dir($uploadPath) && ! mkdir($uploadPath, 0755, true) && ! is_dir($uploadPath)) {
-            throw new \RuntimeException('Unable to create the avatar upload directory.');
+        if (ImageUploader::wasChosen($this->request->getFile('avatar'))) {
+            $rules += ImageUploader::rules('avatar', 'profile picture');
         }
 
-        $extension = strtolower((string) $avatar->guessExtension());
-        $filename = bin2hex(random_bytes(16)) . '.' . $extension;
-        $destination = $uploadPath . DIRECTORY_SEPARATOR . $filename;
+        $valid = $this->validateData($user, $rules);
 
-        service('image')
-            ->withFile($avatar->getTempName())
-            ->fit(300, 300, 'center')
-            ->save($destination, 85);
+        // Never send passwords back to the form, and never save the confirmation field.
+        unset($user['password_confirm']);
+        if (! $valid) {
+            unset($user['password']);
+        }
 
-        return $filename;
+        return $valid;
+    }
+
+    private function form(array $user, array $errors = []): string
+    {
+        $isNew = empty($user['id']);
+
+        return view('users/form', [
+            'title'       => $isNew ? 'Add Staff Member' : 'Edit Staff Member',
+            'action'      => $isNew ? site_url('users') : site_url('users/' . $user['id']),
+            'submitLabel' => $isNew ? 'Create Account' : 'Save Changes',
+            'user'        => $user,
+            'isNew'       => $isNew,
+            'errors'      => $errors,
+        ]);
     }
 }

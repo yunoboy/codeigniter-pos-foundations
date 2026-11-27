@@ -4,10 +4,17 @@ namespace App\Database\Migrations;
 
 use CodeIgniter\Database\Migration;
 
+/**
+ * TFA3: adds the avatar column to databases that were created before it existed.
+ */
 class AddAvatarToUsers extends Migration
 {
     public function up()
     {
+        if ($this->db->fieldExists('avatar', 'users')) {
+            return;
+        }
+
         $this->forge->addColumn('users', [
             'avatar' => [
                 'type' => 'VARCHAR',
@@ -20,6 +27,6 @@ class AddAvatarToUsers extends Migration
 
     public function down()
     {
-        $this->forge->dropColumn('users', 'avatar');
+        // The avatar column is part of the users table created by CreateUsersTable.
     }
 }

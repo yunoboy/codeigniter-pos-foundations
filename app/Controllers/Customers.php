@@ -6,116 +6,108 @@ use App\Models\CustomerModel;
 
 class Customers extends BaseController
 {
+    private CustomerModel $customers;
+
+    public function __construct()
+    {
+        $this->customers = new CustomerModel();
+    }
+
     public function index(): string
     {
-        $customerModel = new CustomerModel();
-
-        $customers = $customerModel
-            ->orderBy('id', 'ASC')
-            ->findAll();
-
         return view('customers/index', [
-            'customers' => $customers,
-            'success' => session()->getFlashdata('success'),
+            'customers' => $this->customers->orderBy('full_name', 'ASC')->findAll(),
         ]);
     }
 
     public function new(): string
     {
-        return view('customers/form', [
-            'title' => 'New Customer',
-            'action' => site_url('customers'),
-            'submitLabel' => 'Create Customer',
-            'customer' => [
-                'full_name' => '',
-                'email' => '',
-                'phone' => '',
-            ],
-            'errors' => [],
-        ]);
+        return $this->form(['full_name' => '', 'email' => '', 'phone' => '']);
     }
 
     public function create()
     {
-        $customer = $this->customerInput();
-        $rules = [
-            'full_name' => 'required|max_length[100]',
-            'email' => 'required|valid_email|max_length[100]',
-            'phone' => 'permit_empty|max_length[20]',
-        ];
+        $customer = $this->input();
 
-        if (! $this->validateData($customer, $rules)) {
-            return view('customers/form', [
-                'title' => 'New Customer',
-                'action' => site_url('customers'),
-                'submitLabel' => 'Create Customer',
-                'customer' => $customer,
-                'errors' => $this->validator->getErrors(),
-            ]);
+        if (! $this->validateData($customer, $this->rules())) {
+            return $this->form($customer, $this->validator->getErrors());
         }
 
         $customer['created_at'] = date('Y-m-d H:i:s');
-        (new CustomerModel())->insert($customer);
+        $this->customers->insert($customer);
 
-        return redirect()->to(site_url('customers'))
-            ->with('success', 'Customer account created successfully.');
+        return redirect()->to(site_url('customers'))->with('success', 'Customer added.');
     }
 
     public function edit(int $id): string
     {
-        $customer = (new CustomerModel())->find($id);
-
-        if ($customer === null) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Customer not found.');
-        }
-
-        return view('customers/form', [
-            'title' => 'Edit Customer',
-            'action' => site_url('customers/' . $id),
-            'submitLabel' => 'Update Customer',
-            'customer' => $customer,
-            'errors' => [],
-        ]);
+        return $this->form($this->findOrFail($this->customers, $id, 'Customer'));
     }
 
     public function update(int $id)
     {
-        $customerModel = new CustomerModel();
-        $existing = $customerModel->find($id);
+        $existing = $this->findOrFail($this->customers, $id, 'Customer');
+        $customer = $this->input();
 
-        if ($existing === null) {
-            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Customer not found.');
+        if (! $this->validateData($customer, $this->rules())) {
+            return $this->form(array_merge($existing, $customer), $this->validator->getErrors());
         }
 
-        $customer = $this->customerInput();
-        $rules = [
-            'full_name' => 'required|max_length[100]',
-            'email' => 'required|valid_email|max_length[100]',
-            'phone' => 'permit_empty|max_length[20]',
-        ];
+        $this->customers->update($id, $customer);
 
-        if (! $this->validateData($customer, $rules)) {
-            return view('customers/form', [
-                'title' => 'Edit Customer',
-                'action' => site_url('customers/' . $id),
-                'submitLabel' => 'Update Customer',
-                'customer' => array_merge($existing, $customer),
-                'errors' => $this->validator->getErrors(),
-            ]);
-        }
-
-        $customerModel->update($id, $customer);
-
-        return redirect()->to(site_url('customers'))
-            ->with('success', 'Customer account updated successfully.');
+        return redirect()->to(site_url('customers'))->with('success', 'Customer updated.');
     }
 
-    private function customerInput(): array
+    /**
+     * POST /customers/{id}/delete
+     * A customer who already bought something is kept so the sales history stays complete.
+     */
+    public function delete(int $id)
+    {
+        $customer = $this->findOrFail($this->customers, $id, 'Customer');
+        $sales    = $this->customers->salesCount($id);
+
+        if ($sales > 0) {
+            return redirect()->to(site_url('customers'))
+                ->with('error', $customer['full_name'] . ' has ' . $sales . ' sale(s) in the sales history and cannot be deleted.');
+        }
+
+        $this->customers->delete($id);
+
+        return redirect()->to(site_url('customers'))->with('success', $customer['full_name'] . ' was deleted.');
+    }
+
+    private function input(): array
     {
         return [
             'full_name' => trim((string) $this->request->getPost('full_name')),
-            'email' => trim((string) $this->request->getPost('email')),
-            'phone' => trim((string) $this->request->getPost('phone')),
+            'email'     => trim((string) $this->request->getPost('email')),
+            'phone'     => trim((string) $this->request->getPost('phone')),
         ];
+    }
+
+    private function rules(): array
+    {
+        return [
+            'full_name' => ['label' => 'full name', 'rules' => 'required|max_length[100]'],
+            'email'     => 'required|valid_email|max_length[100]',
+            'phone'     => [
+                'rules'  => 'permit_empty|max_length[20]|regex_match[/^[0-9+\-\s()]+$/]',
+                'errors' => ['regex_match' => 'The phone may only contain numbers, spaces, +, - and brackets.'],
+            ],
+        ];
+    }
+
+    private function form(array $customer, array $errors = []): string
+    {
+        $isNew = empty($customer['id']);
+
+        return view('customers/form', [
+            'title'       => $isNew ? 'Add Customer' : 'Edit Customer',
+            'action'      => $isNew ? site_url('customers') : site_url('customers/' . $customer['id']),
+            'submitLabel' => $isNew ? 'Add Customer' : 'Save Changes',
+            'customer'    => $customer,
+            'errors'      => $errors,
+        ]);
     }
 }

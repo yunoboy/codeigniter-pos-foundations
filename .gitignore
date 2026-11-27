@@ -63,6 +63,8 @@ Vagrantfile
 # Keep prepared public avatar uploads out of Git, but retain the placeholder.
 /public/uploads/avatars/*
 !/public/uploads/avatars/placeholder.svg
+/public/uploads/products/*
+!/public/uploads/products/placeholder.svg
 
 /writable/debugbar/*
 !/writable/debugbar/index.html

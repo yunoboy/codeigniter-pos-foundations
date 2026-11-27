@@ -1,53 +1,40 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="<?= base_url('css/style.css?v=3') ?>">
-    <title>Users - POS System</title>
-</head>
-<body>
-    <nav>
-<a href="<?= site_url() ?>">Home</a>
-<a href="<?= site_url('about') ?>">About</a>
-<a href="<?= site_url('customers') ?>">Customers</a>
-<a href="<?= site_url('users') ?>">Users</a>
-    </nav>
+<?= $this->extend('layouts/main') ?>
 
-    <h1>User Accounts</h1>
+<?= $this->section('title') ?>Staff<?= $this->endSection() ?>
 
-    <div class="page-actions">
-        <a class="button" href="<?= site_url('users/new') ?>">New User</a>
-    </div>
+<?= $this->section('content') ?>
+<div class="page-head">
+    <h1>Staff Accounts</h1>
+    <a class="button" href="<?= site_url('users/new') ?>">+ Add Staff Member</a>
+</div>
 
-    <?php if (! empty($success)): ?>
-        <p class="alert alert-success"><?= esc($success) ?></p>
-    <?php endif; ?>
-
-    <table>
-        <thead>
-            <tr>
-                <th>Avatar</th>
-                <th>Username</th>
-                <th>Full Name</th>
-                <th>Created At</th>
-                <th>Actions</th>
-            </tr>
-        </thead>
-        <tbody>
-            <?php foreach ($users as $user): ?>
-                <tr>
-                    <td>
-                        <?php $avatarFile = ! empty($user['avatar']) ? rawurlencode($user['avatar']) : 'placeholder.svg'; ?>
-                        <img class="avatar" src="<?= base_url('uploads/avatars/' . $avatarFile) ?>" alt="Avatar for <?= esc($user['full_name']) ?>">
-                    </td>
-                    <td><?= esc($user['username']) ?></td>
-                    <td><?= esc($user['full_name']) ?></td>
-                    <td><?= esc($user['created_at']) ?></td>
-                    <td><a class="text-link" href="<?= site_url('users/' . $user['id'] . '/edit') ?>">Edit</a></td>
-                </tr>
-            <?php endforeach; ?>
-        </tbody>
-    </table>
-</body>
-</html>
+<table>
+    <thead>
+        <tr><th>Avatar</th><th>Username</th><th>Full Name</th><th>Created</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+    <?php foreach ($users as $user): ?>
+        <tr>
+            <td><img class="avatar" src="<?= upload_url('avatars', $user['avatar']) ?>" alt="Avatar of <?= esc($user['full_name']) ?>"></td>
+            <td><?= esc($user['username']) ?></td>
+            <td><?= esc($user['full_name']) ?></td>
+            <td><?= esc(date('M d, Y', strtotime($user['created_at']))) ?></td>
+            <td>
+                <div class="actions">
+                    <a class="button small" href="<?= site_url('users/' . $user['id'] . '/edit') ?>">Edit</a>
+                    <?php if ((int) $user['id'] !== current_user()['id']): ?>
+                        <form action="<?= site_url('users/' . $user['id'] . '/delete') ?>" method="post"
+                              onsubmit="return confirm('Delete the account of <?= esc($user['full_name'], 'js') ?>?');">
+                            <?= csrf_field() ?>
+                            <button type="submit" class="small button-danger">Delete</button>
+                        </form>
+                    <?php else: ?>
+                        <span class="muted">(you)</span>
+                    <?php endif; ?>
+                </div>
+            </td>
+        </tr>
+    <?php endforeach; ?>
+    </tbody>
+</table>
+<?= $this->endSection() ?>

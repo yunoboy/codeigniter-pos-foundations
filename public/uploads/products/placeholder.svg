@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">No product image</title>
+  <rect width="400" height="400" fill="#e5e7eb"/>
+  <rect x="110" y="120" width="180" height="150" rx="10" fill="none" stroke="#9ca3af" stroke-width="14"/>
+  <path d="M110 165h180M170 120v-22a30 30 0 0 1 60 0v22" fill="none" stroke="#9ca3af" stroke-width="14"/>
+</svg>
